@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recipe Recorder & Extractor</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Playfair Display for a warm culinary feel -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <!-- Font Awesome for clean icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        cream: {
+                            50: '#FDFBF7',
+                            100: '#F7F3EB',
+                            200: '#ECE4D5',
+                        },
+                        terracotta: {
+                            500: '#C86446',
+                            600: '#B05236',
+                            100: '#F9EAE5',
+                        },
+                        sage: {
+                            500: '#6B8269',
+                            600: '#556953',
+                            100: '#EBF0EB',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D8CFC0;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #C2B6A3;
+        }
+        .drag-active {
+            border-color: #C86446 !important;
+            background-color: #F9EAE5 !important;
+        }
+    </style>
+</head>
+<body class="bg-cream-50 text-stone-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (No alert()) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-cream-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-terracotta-500 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-utensils text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-serif text-xl sm:text-2xl font-bold text-stone-900 leading-tight">Recipe Recorder</h1>
+                    <p class="text-xs text-stone-500 hidden sm:block">Extract from IG Reels, webpages &amp; screenshots</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="mobile-toggle-saved" class="lg:hidden px-3 py-2 rounded-lg bg-cream-100 hover:bg-cream-200 text-stone-700 text-sm font-medium flex items-center gap-2 transition-colors">
+                    <i class="fa-solid fa-book-open text-sage-600"></i>
+                    <span>Saved (<span id="mobile-saved-count">0</span>)</span>
+                </button>
+                <button id="new-recipe-btn" class="px-3.5 py-2 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium flex items-center gap-2 shadow-sm transition-colors">
+                    <i class="fa-solid fa-plus"></i>
+                    <span class="hidden sm:inline">New Recipe</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            <!-- Left Column: Saved Recipes Sidebar (Desktop visible, Mobile toggleable) -->
+            <aside id="saved-sidebar" class="hidden lg:block lg:col-span-4 xl:col-span-3 bg-white rounded-2xl border border-cream-200 shadow-sm overflow-hidden sticky top-24">
+                <div class="p-4 border-b border-cream-200 bg-cream-100/50">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="font-serif text-lg font-bold text-stone-900 flex items-center gap-2">
+                            <i class="fa-solid fa-bookmark text-terracotta-500 text-sm"></i>
+                            My Cookbook
+                        </h2>
+                        <span id="saved-count" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-sage-100 text-sage-600">0</span>
+                    </div>
+                    <!-- Search Input -->
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-sm"></i>
+                        <input type="text" id="search-input" placeholder="Search saved recipes..." class="w-full pl-9 pr-3 py-2 text-sm bg-white border border-cream-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500 focus:border-sage-500 transition-shadow">
+                    </div>
+                </div>
+                <!-- Saved Recipes List -->
+                <div id="saved-recipes-list" class="p-3 space-y-2 max-h-[calc(100vh-14rem)] overflow-y-auto">
+                    <!-- Populated via JS -->
+                </div>
+            </aside>
+
+            <!-- Right Column: Extractor & Editor Workspace -->
+            <section class="lg:col-span-8 xl:col-span-9 space-y-6">
+
+                <!-- 1. Input Card (Upload Screenshot OR Paste Text/URL) -->
+                <div class="bg-white rounded-2xl border border-cream-200 shadow-sm p-5 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+                        <div>
+                            <h2 class="font-serif text-xl font-bold text-stone-900">1. Import Recipe</h2>
+                            <p class="text-sm text-stone-500">Upload a screenshot or paste a caption / URL from Instagram Reels or a webpage.</p>
+                        </div>
+                        <button id="clear-input-btn" class="self-start sm:self-auto text-xs font-medium text-stone-500 hover:text-terracotta-600 transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-rotate-left"></i> Clear inputs
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <!-- Upload Screenshot / Drag & Drop Zone -->
+                        <div>
+                            <label class="block text-sm font-semibold text-stone-700 mb-2">
+                                <i class="fa-regular fa-image text-terracotta-500 mr-1.5"></i>Upload Screenshot
+                            </label>
+                            <div id="drop-zone" class="relative border-2 border-dashed border-cream-200 rounded-2xl p-6 text-center hover:border-terracotta-500/60 hover:bg-cream-50 transition-all cursor-pointer flex flex-col items-center justify-center min-h-[200px]">
+                                <input type="file" id="image-upload" accept="image/*" class="hidden">
+                                
+                                <!-- Empty State -->
+                                <div id="upload-placeholder" class="space-y-2">
+                                    <div class="w-12 h-12 mx-auto rounded-full bg-terracotta-100 text-terracotta-500 flex items-center justify-center">
+                                        <i class="fa-solid fa-cloud-arrow-up text-xl"></i>
+                                    </div>
+                                    <p class="text-sm font-medium text-stone-700">Click to upload or drag &amp; drop</p>
+                                    <p class="text-xs text-stone-400">PNG, JPG, WEBP screenshots</p>
+                                </div>
+
+                                <!-- Preview State -->
+                                <div id="image-preview-container" class="hidden w-full">
+                                    <img id="image-preview" src="" alt="Recipe Screenshot Preview" class="max-h-48 mx-auto rounded-xl object-contain shadow-sm border border-cream-200">
+                                    <button type="button" id="remove-image-btn" class="mt-3 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-red-50 hover:text-red-600 text-stone-600 text-xs font-medium transition-colors">
+                                        <i class="fa-solid fa-trash-can mr-1"></i> Remove image
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paste Text / Caption / URL -->
+                        <div class="flex flex-col">
+                            <label for="text-input" class="block text-sm font-semibold text-stone-700 mb-2">
+                                <i class="fa-solid fa-align-left text-sage-500 mr-1.5"></i>Paste Caption, Text, or URL
+                            </label>
+                            <textarea id="text-input" rows="8" placeholder="Paste an Instagram Reel caption, recipe blog text, or a recipe URL here..." class="flex-1 w-full p-4 text-sm bg-cream-50/50 border border-cream-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-terracotta-500 focus:border-terracotta-500 resize-none transition-shadow min-h-[200px]"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Extract Button & Loading State -->
+                    <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 pt-5 border-t border-cream-100">
+                        <p class="text-xs text-stone-500 flex items-center gap-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles text-terracotta-500"></i>
+                            Powered by Gemini AI to automatically structure ingredients &amp; steps.
+                        </p>
+                        <button id="extract-btn" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 active:scale-[0.99] text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-wand-magic-sparkles" id="extract-icon"></i>
+                            <i class="fa-solid fa-circle-notch fa-spin hidden" id="extract-spinner"></i>
+                            <span id="extract-text">Extract Recipe</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. Review & Edit Card -->
+                <div id="editor-card" class="bg-white rounded-2xl border border-cream-200 shadow-sm p-5 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-cream-100">
+                        <div>
+                            <h2 class="font-serif text-xl font-bold text-stone-900">2. Review &amp; Edit Recipe</h2>
+                            <p class="text-sm text-stone-500">Refine the extracted title, ingredients, and steps before saving.</p>
+                        </div>
+                        <button id="save-recipe-btn" class="px-5 py-2.5 rounded-xl bg-sage-500 hover:bg-sage-600 active:scale-[0.99] text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span id="save-btn-text">Save Recipe</span>
+                        </button>
+                    </div>
+
+                    <!-- Hidden ID for tracking edits -->
+                    <input type="hidden" id="editing-recipe-id" value="">
+
+                    <!-- Recipe Title -->
+                    <div class="mb-6">
+                        <label for="recipe-title" class="block text-sm font-semibold text-stone-700 mb-2">Recipe Title</label>
+                        <input type="text" id="recipe-title" placeholder="e.g., Creamy Garlic Tuscan Chicken" class="w-full px-4 py-3 font-serif text-lg sm:text-xl font-semibold text-stone-900 bg-cream-50/60 border border-cream-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500 focus:border-sage-500 transition-shadow">
+                    </div>
+
+                    <!-- Ingredients & Procedures Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                        
+                        <!-- Ingredients List (Editable) -->
+                        <div class="md:col-span-5 flex flex-col">
+                            <div class="flex items-center justify-between mb-3">
+                                <label class="text-sm font-semibold text-stone-800 flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded-lg bg-sage-100 text-sage-600 flex items-center justify-center text-xs">
+                                        <i class="fa-solid fa-carrot"></i>
+                                    </span>
+                                    Ingredients
+                                </label>
+                                <button type="button" id="add-ingredient-btn" class="text-xs font-semibold text-sage-600 hover:text-sage-700 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-sage-100 transition-colors">
+                                    <i class="fa-solid fa-plus"></i> Add
+                                </button>
+                            </div>
+                            <div id="ingredients-list" class="space-y-2.5 flex-1">
+                                <!-- Dynamic Ingredient Items -->
+                            </div>
+                        </div>
+
+                        <!-- Procedures / Steps List (Editable & Numbered) -->
+                        <div class="md:col-span-7 flex flex-col">
+                            <div class="flex items-center justify-between mb-3">
+                                <label class="text-sm font-semibold text-stone-800 flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded-lg bg-terracotta-100 text-terracotta-500 flex items-center justify-center text-xs">
+                                        <i class="fa-solid fa-list-ol"></i>
+                                    </span>
+                                    Procedures / Steps
+                                </label>
+                                <button type="button" id="add-step-btn" class="text-xs font-semibold text-terracotta-600 hover:text-terracotta-700 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-terracotta-100 transition-colors">
+                                    <i class="fa-solid fa-plus"></i> Add Step
+                                </button>
+                            </div>
+                            <div id="steps-list" class="space-y-3 flex-1">
+                                <!-- Dynamic Step Items -->
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <!-- Delete Confirmation Modal (Custom, no confirm()) -->
+    <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl max-w-sm w-full p-6 space-y-4">
+            <div class="flex items-center gap-3 text-red-600">
+                <div class="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <h3 class="font-serif text-lg font-bold text-stone-900">Delete Recipe?</h3>
+            </div>
+            <p class="text-sm text-stone-600">Are you sure you want to remove "<span id="delete-recipe-name" class="font-semibold"></span>" from your cookbook? This cannot be undone.</p>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button id="cancel-delete-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 hover:bg-cream-100 transition-colors">Cancel</button>
+                <button id="confirm-delete-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-700 text-white transition-colors">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        const STORAGE_KEY = 'recipe_recorder_saved_v1';
+        let savedRecipes = [];
+        let uploadedImageBase64 = null;
+        let uploadedImageMime = null;
+        let recipeToDeleteId = null;
+
+        // --- DOM Elements ---
+        const dropZone = document.getElementById('drop-zone');
+        const imageUpload = document.getElementById('image-upload');
+        const uploadPlaceholder = document.getElementById('upload-placeholder');
+        const imagePreviewContainer = document.getElementById('image-preview-container');
+        const imagePreview = document.getElementById('image-preview');
+        const removeImageBtn = document.getElementById('remove-image-btn');
+        const textInput = document.getElementById('text-input');
+        const clearInputBtn = document.getElementById('clear-input-btn');
+        const extractBtn = document.getElementById('extract-btn');
+        const extractIcon = document.getElementById('extract-icon');
+        const extractSpinner = document.getElementById('extract-spinner');
+        const extractText = document.getElementById('extract-text');
+
+        const editingRecipeId = document.getElementById('editing-recipe-id');
+        const recipeTitleInput = document.getElementById('recipe-title');
+        const ingredientsListEl = document.getElementById('ingredients-list');
+        const stepsListEl = document.getElementById('steps-list');
+        const addIngredientBtn = document.getElementById('add-ingredient-btn');
+        const addStepBtn = document.getElementById('add-step-btn');
+        const saveRecipeBtn = document.getElementById('save-recipe-btn');
+        const saveBtnText = document.getElementById('save-btn-text');
+        const newRecipeBtn = document.getElementById('new-recipe-btn');
+
+        const savedSidebar = document.getElementById('saved-sidebar');
+        const mobileToggleSaved = document.getElementById('mobile-toggle-saved');
+        const savedRecipesListEl = document.getElementById('saved-recipes-list');
+        const savedCountEl = document.getElementById('saved-count');
+        const mobileSavedCountEl = document.getElementById('mobile-saved-count');
+        const searchInput = document.getElementById('search-input');
+
+        const deleteModal = document.getElementById('delete-modal');
+        const deleteRecipeName = document.getElementById('delete-recipe-name');
+        const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+        const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+
+        // --- Initialization ---
+        function init() {
+            loadSavedRecipes();
+            renderSavedRecipes();
+            // Start with a few blank editable rows if editor is empty
+            resetEditor();
+            setupEventListeners();
+        }
+
+        // --- Toast Notifications ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-red-600 text-white' : type === 'info' ? 'bg-stone-800 text-white' : 'bg-sage-600 text-white';
+            const iconClass = type === 'error' ? 'fa-circle-exclamation' : type === 'info' ? 'fa-circle-info' : 'fa-circle-check';
+            
+            toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5 pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${iconClass}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // --- Event Listeners ---
+        function setupEventListeners() {
+            // Drag & Drop + File Upload
+            dropZone.addEventListener('click', (e) => {
+                if (e.target.closest('#remove-image-btn')) return;
+                imageUpload.click();
+            });
+            imageUpload.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    handleImageFile(e.target.files[0]);
+                }
+            });
+            ['dragenter', 'dragover'].forEach(evt => {
+                dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.add('drag-active');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('drag-active');
+                });
+            });
+            dropZone.addEventListener('drop', (e) => {
+                const file = e.dataTransfer.files?.[0];
+                if (file && file.type.startsWith('image/')) {
+                    handleImageFile(file);
+                } else {
+                    showToast('Please drop a valid image file.', 'error');
+                }
+            });
+            removeImageBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                clearImage();
+            });
+
+            // Clear Inputs
+            clearInputBtn.addEventListener('click', () => {
+                clearImage();
+                textInput.value = '';
+                showToast('Inputs cleared.', 'info');
+            });
+
+            // Extract Recipe
+            extractBtn.addEventListener('click', extractRecipeWithGemini);
+
+            // Editor Add Buttons
+            addIngredientBtn.addEventListener('click', () => addIngredientRow(''));
+            addStepBtn.addEventListener('click', () => addStepRow(''));
+
+            // Save Recipe
+            saveRecipeBtn.addEventListener('click', saveCurrentRecipe);
+
+            // New Recipe
+            newRecipeBtn.addEventListener('click', () => {
+                resetEditor();
+                showToast('Ready for a new recipe.', 'info');
+            });
+
+            // Mobile Toggle Saved Cookbook
+            mobileToggleSaved.addEventListener('click', () => {
+                savedSidebar.classList.toggle('hidden');
+            });
+
+            // Search Saved Recipes
+            searchInput.addEventListener('input', () => renderSavedRecipes(searchInput.value.trim().toLowerCase()));
+
+            // Delete Modal Actions
+            cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+            confirmDeleteBtn.addEventListener('click', confirmDeleteRecipe);
+        }
+
+        // --- Image Handling ---
+        function handleImageFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showToast('Only image files are supported.', 'error');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const dataUrl = e.target.result;
+                imagePreview.src = dataUrl;
+                uploadPlaceholder.classList.add('hidden');
+                imagePreviewContainer.classList.remove('hidden');
+
+                // Extract base64 data & mimeType for Gemini API
+                const parts = dataUrl.split(',');
+                uploadedImageMime = file.type;
+                uploadedImageBase64 = parts[1];
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearImage() {
+            imageUpload.value = '';
+            imagePreview.src = '';
+            uploadedImageBase64 = null;
+            uploadedImageMime = null;
+            imagePreviewContainer.classList.add('hidden');
+            uploadPlaceholder.classList.remove('hidden');
+        }
+
+        // --- Gemini API Extraction ---
+        async function extractRecipeWithGemini() {
+            const rawText = textInput.value.trim();
+
+            if (!uploadedImageBase64 && !rawText) {
+                showToast('Please upload a screenshot or paste recipe text/URL first.', 'error');
+                return;
+            }
+
+            setExtractingState(true);
+
+            try {
+                const apiKey = ""; // Automatically provided by runtime environment
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const systemPrompt = "You are a culinary assistant. Extract the recipe from the provided image screenshot and/or text/caption. Return a clean JSON object with 'title' (string), 'ingredients' (array of concise ingredient strings with quantities), and 'steps' (array of clear, numbered-ready instruction strings without leading numbers). If the input is just a URL and you cannot fetch it directly, do your best to infer or state what is missing cleanly.";
+
+                const userParts = [];
+                if (rawText) {
+                    userParts.push({ text: `Extract the recipe from this text/caption/URL:\n\n${rawText}` });
+                } else {
+                    userParts.push({ text: "Extract the recipe title, ingredients, and step-by-step procedures from this screenshot." });
+                }
+
+                if (uploadedImageBase64 && uploadedImageMime) {
+                    userParts.push({
+                        inlineData: {
+                            mimeType: uploadedImageMime,
+                            data: uploadedImageBase64
+                        }
+                    });
+                }
+
+                const payload = {
+                    contents: [{ role: "user", parts: userParts }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING" },
+                                ingredients: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                },
+                                steps: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                }
+                            },
+                            propertyOrdering: ["title", "ingredients", "steps"]
+                        }
+                    }
+                };
+
+                const response = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API error (${response.status})`);
+                }
+
+                const result = await response.json();
+                const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (!jsonText) {
+                    throw new Error("No recipe content returned from AI.");
+                }
+
+                const parsed = JSON.parse(jsonText);
+                populateEditor({
+                    id: '',
+                    title: parsed.title || 'Untitled Recipe',
+                    ingredients: Array.isArray(parsed.ingredients) && parsed.ingredients.length ? parsed.ingredients : [''],
+                    steps: Array.isArray(parsed.steps) && parsed.steps.length ? parsed.steps : ['']
+                });
+
+                showToast('Recipe extracted successfully! Review and edit below.');
+                document.getElementById('editor-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+            } catch (error) {
+                console.error(error);
+                showToast('Could not extract recipe. Please try again or check your input.', 'error');
+            } finally {
+                setExtractingState(false);
+            }
+        }
+
+        // Exponential backoff helper
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i <= retries; i++) {
+                const res = await fetch(url, options);
+                if (res.status !== 429 && res.status < 500) return res;
+                if (i === retries) return res;
+                await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+            }
+        }
+
+        function setExtractingState(isLoading) {
+            extractBtn.disabled = isLoading;
+            if (isLoading) {
+                extractIcon.classList.add('hidden');
+                extractSpinner.classList.remove('hidden');
+                extractText.textContent = 'Extracting Recipe...';
+            } else {
+                extractIcon.classList.remove('hidden');
+                extractSpinner.classList.add('hidden');
+                extractText.textContent = 'Extract Recipe';
+            }
+        }
+
+        // --- Editor Functions ---
+        function resetEditor() {
+            editingRecipeId.value = '';
+            recipeTitleInput.value = '';
+            saveBtnText.textContent = 'Save Recipe';
+            ingredientsListEl.innerHTML = '';
+            stepsListEl.innerHTML = '';
+            addIngredientRow('');
+            addIngredientRow('');
+            addStepRow('');
+            addStepRow('');
+        }
+
+        function populateEditor(recipe) {
+            editingRecipeId.value = recipe.id || '';
+            recipeTitleInput.value = recipe.title || '';
+            saveBtnText.textContent = recipe.id ? 'Update Recipe' : 'Save Recipe';
+
+            ingredientsListEl.innerHTML = '';
+            (recipe.ingredients || ['']).forEach(ing => addIngredientRow(ing));
+
+            stepsListEl.innerHTML = '';
+            (recipe.steps || ['']).forEach(step => addStepRow(step));
+            updateStepNumbers();
+        }
+
+        function addIngredientRow(value = '') {
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 group';
+            row.innerHTML = `
+                <i class="fa-solid fa-circle text-[6px] text-sage-500 shrink-0 ml-1"></i>
+                <input type="text" value="${escapeHtml(value)}" placeholder="e.g., 2 cloves garlic, minced" class="ingredient-input flex-1 px-3 py-2 text-sm bg-cream-50/50 border border-cream-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500 focus:border-sage-500 transition-shadow">
+                <button type="button" class="remove-row-btn p-2 text-stone-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors" title="Remove ingredient">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            `;
+            row.querySelector('.remove-row-btn').addEventListener('click', () => {
+                row.remove();
+                if (ingredientsListEl.children.length === 0) addIngredientRow('');
+            });
+            ingredientsListEl.appendChild(row);
+        }
+
+        function addStepRow(value = '') {
+            const row = document.createElement('div');
+            row.className = 'flex items-start gap-2.5 group';
+            row.innerHTML = `
+                <span class="step-number mt-2 w-6 h-6 rounded-full bg-terracotta-100 text-terracotta-600 text-xs font-bold flex items-center justify-center shrink-0">1</span>
+                <textarea rows="2" placeholder="Describe this cooking step..." class="step-input flex-1 px-3 py-2 text-sm bg-cream-50/50 border border-cream-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-terracotta-500 focus:border-terracotta-500 resize-y transition-shadow">${escapeHtml(value)}</textarea>
+                <button type="button" class="remove-row-btn mt-1 p-2 text-stone-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors" title="Remove step">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            `;
+            row.querySelector('.remove-row-btn').addEventListener('click', () => {
+                row.remove();
+                if (stepsListEl.children.length === 0) addStepRow('');
+                updateStepNumbers();
+            });
+            stepsListEl.appendChild(row);
+            updateStepNumbers();
+        }
+
+        function updateStepNumbers() {
+            const numbers = stepsListEl.querySelectorAll('.step-number');
+            numbers.forEach((el, idx) => {
+                el.textContent = idx + 1;
+            });
+        }
+
+        // --- LocalStorage CRUD ---
+        function loadSavedRecipes() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                savedRecipes = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                savedRecipes = [];
+            }
+        }
+
+        function persistSavedRecipes() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(savedRecipes));
+            } catch (e) {
+                showToast('Failed to save to browser storage.', 'error');
+            }
+        }
+
+        function saveCurrentRecipe() {
+            const title = recipeTitleInput.value.trim();
+            const ingredients = Array.from(ingredientsListEl.querySelectorAll('.ingredient-input'))
+                .map(el => el.value.trim())
+                .filter(Boolean);
+            const steps = Array.from(stepsListEl.querySelectorAll('.step-input'))
+                .map(el => el.value.trim())
+                .filter(Boolean);
+
+            if (!title) {
+                showToast('Please enter a recipe title before saving.', 'error');
+                recipeTitleInput.focus();
+                return;
+            }
+            if (ingredients.length === 0 && steps.length === 0) {
+                showToast('Add at least one ingredient or step.', 'error');
+                return;
+            }
+
+            const existingId = editingRecipeId.value;
+            const now = new Date().toISOString();
+
+            if (existingId) {
+                const idx = savedRecipes.findIndex(r => r.id === existingId);
+                if (idx !== -1) {
+                    savedRecipes[idx] = { ...savedRecipes[idx], title, ingredients, steps, updatedAt: now };
+                    showToast('Recipe updated in your cookbook!');
+                }
+            } else {
+                const newRecipe = {
+                    id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                    title,
+                    ingredients,
+                    steps,
+                    createdAt: now,
+                    updatedAt: now
+                };
+                savedRecipes.unshift(newRecipe);
+                editingRecipeId.value = newRecipe.id;
+                saveBtnText.textContent = 'Update Recipe';
+                showToast('Recipe saved to your cookbook!');
+            }
+
+            persistSavedRecipes();
+            renderSavedRecipes(searchInput.value.trim().toLowerCase());
+        }
+
+        function renderSavedRecipes(filter = '') {
+            const filtered = savedRecipes.filter(r =>
+                r.title.toLowerCase().includes(filter) ||
+                r.ingredients.some(i => i.toLowerCase().includes(filter))
+            );
+
+            savedCountEl.textContent = savedRecipes.length;
+            mobileSavedCountEl.textContent = savedRecipes.length;
+
+            if (filtered.length === 0) {
+                savedRecipesListEl.innerHTML = `
+                    <div class="text-center py-8 px-4">
+                        <i class="fa-regular fa-folder-open text-3xl text-cream-200 mb-2"></i>
+                        <p class="text-sm text-stone-500 font-medium">${filter ? 'No matching recipes found.' : 'Your cookbook is empty.'}</p>
+                        <p class="text-xs text-stone-400 mt-1">${filter ? 'Try a different keyword.' : 'Extract or create a recipe and click Save.'}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            savedRecipesListEl.innerHTML = filtered.map(recipe => `
+                <div class="group p-3 rounded-xl border border-cream-200 hover:border-sage-500/50 hover:bg-sage-100/30 transition-all cursor-pointer flex items-start justify-between gap-2" data-id="${recipe.id}">
+                    <div class="flex-1 min-w-0 view-recipe-trigger">
+                        <h3 class="font-semibold text-sm text-stone-800 truncate group-hover:text-sage-600 transition-colors">${escapeHtml(recipe.title)}</h3>
+                        <p class="text-xs text-stone-400 mt-1 flex items-center gap-2">
+                            <span><i class="fa-solid fa-carrot mr-1 text-sage-500/70"></i>${recipe.ingredients.length}</span>
+                            <span><i class="fa-solid fa-list-ol mr-1 text-terracotta-500/70"></i>${recipe.steps.length}</span>
+                        </p>
+                    </div>
+                    <button type="button" class="delete-trigger p-1.5 text-stone-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="Delete recipe">
+                        <i class="fa-regular fa-trash-can text-xs"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            // Attach click handlers for viewing & deleting
+            savedRecipesListEl.querySelectorAll('[data-id]').forEach(card => {
+                const id = card.getAttribute('data-id');
+                card.querySelector('.view-recipe-trigger').addEventListener('click', () => {
+                    const recipe = savedRecipes.find(r => r.id === id);
+                    if (recipe) {
+                        populateEditor(recipe);
+                        showToast(`Loaded "${recipe.title}"`, 'info');
+                        if (window.innerWidth < 1024) {
+                            savedSidebar.classList.add('hidden');
+                        }
+                        document.getElementById('editor-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                });
+                card.querySelector('.delete-trigger').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const recipe = savedRecipes.find(r => r.id === id);
+                    if (recipe) openDeleteModal(recipe);
+                });
+            });
+        }
+
+        // --- Delete Modal ---
+        function openDeleteModal(recipe) {
+            recipeToDeleteId = recipe.id;
+            deleteRecipeName.textContent = recipe.title;
+            deleteModal.classList.remove('hidden');
+            deleteModal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            recipeToDeleteId = null;
+            deleteModal.classList.add('hidden');
+            deleteModal.classList.remove('flex');
+        }
+
+        function confirmDeleteRecipe() {
+            if (!recipeToDeleteId) return;
+            savedRecipes = savedRecipes.filter(r => r.id !== recipeToDeleteId);
+            if (editingRecipeId.value === recipeToDeleteId) {
+                resetEditor();
+            }
+            persistSavedRecipes();
+            renderSavedRecipes(searchInput.value.trim().toLowerCase());
+            closeDeleteModal();
+            showToast('Recipe deleted from cookbook.', 'info');
+        }
+
+        // --- Security Utility ---
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Start App
+        init();
+    </script>
+</body>
+</html>
